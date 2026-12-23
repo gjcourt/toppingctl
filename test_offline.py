@@ -808,11 +808,33 @@ class ListenDx1ReadGateTest(unittest.TestCase):
             with self.subTest(reg=f"{reg:02x} {sub:02x}"):
                 writes, opened = self.run_listen("dx1ii", f"0x{reg:02x}{sub:02x}")
                 self.assertEqual(opened, ["dx1ii"])
-                self.assertEqual(writes, [toppingctl.frame(reg, sub, 0, opcode=0x10)])
+                self.assertEqual(
+                    writes, [devstate._prefixed(toppingctl.frame(reg, sub, 0, opcode=0x10))]
+                )
+
+    def test_dx1ii_read_goes_out_behind_report_id_0(self):
+        # TOPPINGCTL-18: the exact bytes, written out rather than rebuilt, so a
+        # change to frame() or _prefixed cannot move both sides at once.
+        writes, _ = self.run_listen("dx1ii", "0x810a")
+        self.assertEqual(writes, [bytes.fromhex("00 22 33 10 01 01 81 0a 00 00 00 00 00 00 66 77")])
+        self.assertEqual(
+            writes,
+            [
+                toppingctl.Device(dry_run=True, key="dx1ii")._wire(
+                    toppingctl.frame(0x81, 0x0A, 0, opcode=0x10)
+                )
+            ],
+        )
+
+    def test_d90iii_read_is_prefixed_too(self):
+        # Not dx1-protocol, but its entry sets report_id_prefix.
+        writes, _ = self.run_listen("d90iii", "GetSettings")
+        self.assertEqual(writes, [devstate._prefixed(toppingctl.frame(0x71, 0x0C, 0, opcode=0x10))])
 
     def test_other_models_keep_their_behaviour(self):
         # Not dx1-protocol: CONFIRMED_READS is not applied, NEVER still is.
         writes, _ = self.run_listen("dx5ii", "GetSettings")
+        self.assertEqual(writes, [bytes.fromhex("22 33 10 01 01 71 0c 00 00 00 00 00 00 66 77 00")])
         self.assertEqual(writes, [toppingctl.frame(0x71, 0x0C, 0, opcode=0x10)])
         self.assertIn("refusing to address FactoryReset", self.refusal("dx5ii", "FactoryReset"))
 
