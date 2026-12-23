@@ -18,12 +18,15 @@ Usage:
 Sends nothing except readNack, which is what the vendor app itself issues.
 On a dx1-protocol model (DX1 II) only a readNack in CONFIRMED_READS is sent:
 anywhere else that "read" can write the register (devstate.dx1_query).
+On a dx1-protocol model the frame goes out behind report id 0, as devstate's
+dx1 readers send it (devstate._prefixed); that firmware drops unprefixed frames.
 """
 
 import argparse
 import sys
 import time
 
+import devstate
 from toppingctl import (
     CONFIRMED_READS,
     DEVICES,
@@ -100,6 +103,17 @@ def refuse_dx1(dev_key, reg, sub):
     return f"refusing a {dev_key} readNack to {reg:02x} {sub:02x}: {why}"
 
 
+def wire(dev_key, framebytes):
+    """The frame the way devstate sends a read to this model: a dx1-protocol
+    model (DX1 II) gets it behind report id 0 (devstate._prefixed), as every
+    devstate dx1 reader does. Any other model gets it as is, matching
+    devstate._read_settings. The D90 III also sets report_id_prefix, but no
+    read of it is confirmed, so its frames are left as they were."""
+    if DEVICES[dev_key].get("protocol") == "dx1":
+        return devstate._prefixed(framebytes)
+    return framebytes
+
+
 def listen(a):
     cmd = None
     if a.read:
@@ -118,7 +132,7 @@ def listen(a):
     if cmd is not None:
         reg, sub = cmd >> 8, cmd & 0xFF
         print(f"-> readNack  0x{cmd:04x}  {name}")
-        h.write(frame(reg, sub, 0, opcode=READ_NACK))
+        h.write(wire(a.device, frame(reg, sub, 0, opcode=READ_NACK)))
 
     print(f"listening {a.secs:g}s ...\n")
     t0, seen = time.time(), 0
