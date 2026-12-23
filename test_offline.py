@@ -826,10 +826,11 @@ class ListenDx1ReadGateTest(unittest.TestCase):
             ],
         )
 
-    def test_d90iii_read_is_prefixed_too(self):
-        # Not dx1-protocol, but its entry sets report_id_prefix.
+    def test_d90iii_read_is_left_unprefixed(self):
+        # Its entry sets report_id_prefix, but devstate reads it unprefixed
+        # (_read_settings) and no D90 III read is confirmed: unchanged here.
         writes, _ = self.run_listen("d90iii", "GetSettings")
-        self.assertEqual(writes, [devstate._prefixed(toppingctl.frame(0x71, 0x0C, 0, opcode=0x10))])
+        self.assertEqual(writes, [bytes.fromhex("22 33 10 01 01 71 0c 00 00 00 00 00 00 66 77 00")])
 
     def test_other_models_keep_their_behaviour(self):
         # Not dx1-protocol: CONFIRMED_READS is not applied, NEVER still is.

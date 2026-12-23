@@ -18,8 +18,8 @@ Usage:
 Sends nothing except readNack, which is what the vendor app itself issues.
 On a dx1-protocol model (DX1 II) only a readNack in CONFIRMED_READS is sent:
 anywhere else that "read" can write the register (devstate.dx1_query).
-A model with report_id_prefix (DX1 II, D90 III) gets the frame the way
-devstate sends it, behind report id 0; its firmware drops unprefixed frames.
+On a dx1-protocol model the frame goes out behind report id 0, as devstate's
+dx1 readers send it (devstate._prefixed); that firmware drops unprefixed frames.
 """
 
 import argparse
@@ -104,9 +104,12 @@ def refuse_dx1(dev_key, reg, sub):
 
 
 def wire(dev_key, framebytes):
-    """The frame as this model takes it: behind report id 0 where its entry
-    sets report_id_prefix (devstate._prefixed, as Device._wire), else as is."""
-    if DEVICES[dev_key].get("report_id_prefix"):
+    """The frame the way devstate sends a read to this model: a dx1-protocol
+    model (DX1 II) gets it behind report id 0 (devstate._prefixed), as every
+    devstate dx1 reader does. Any other model gets it as is, matching
+    devstate._read_settings. The D90 III also sets report_id_prefix, but no
+    read of it is confirmed, so its frames are left as they were."""
+    if DEVICES[dev_key].get("protocol") == "dx1":
         return devstate._prefixed(framebytes)
     return framebytes
 
